@@ -2,7 +2,7 @@
 
 CIFAR-10 이미지 분류에서 MLP와 CNN의 성능을 비교하고, 입력 이미지에 가우시안 노이즈를 가했을 때 데이터 증강이 모델의 강건성에 어떤 영향을 미치는지 분석하는 개인 학습 프로젝트.
 
-**진행 상태:** AI 보조로 초기 실험 코드 및 설계를 작성했다. 실제 CIFAR-10 학습과 결과 해석은 아직 진행하지 않았으며, 측정되지 않은 정확도나 결론을 제시하지 않는다.
+**진행 상태:** 2026-12-21 Colab GPU에서 첫 전체 실험 완료. 단일 seed 탐색 실험이며 후속 가설 검증은 예정되어 있다. AI 보조로 초기 코드·설계를 작성하고 학생이 학습을 실행했다.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sjdud49/cifar10-cnn-robustness/blob/main/experiment.ipynb)
 
@@ -50,17 +50,53 @@ python experiment.py --epochs 10 --out results
 - `*.pt`: 검증 기준 최적 모델 가중치
 - `config.json`: 실험 설정 및 환경
 
-## 분석 기록
+## 실제 실험 결과 (2026-12-21, seed 42)
 
-| 모델 | Clean test accuracy | sigma 0.10 | sigma 0.30 |
-|---|---|---|---|
-| MLP | 미측정 | 미측정 | 미측정 |
-| CNN | 미측정 | 미측정 | 미측정 |
-| CNN + augmentation | 미측정 | 미측정 | 미측정 |
+Colab GPU에서 10 epochs, Adam(learning rate 0.001), batch size 128로 학습했다. 학습 45,000장 / 검증 5,000장 / 독립 테스트 10,000장, 총 60,000장. 검증 정확도 기준 최적 checkpoint는 세 모델 모두 epoch 10이었다. 테스트 시 원본 [0,1] 픽셀에 동일한 Gaussian noise를 더한 뒤 clipping 및 정규화를 적용했다.
 
-실제 결과가 생성된 뒤, 노이즈에 따른 정확도 하락폭과 데이터 증강의 영향, 혼동행렬에서 자주 혼동된 클래스, 한계점을 기록한다.
+| Gaussian σ | MLP (%) | CNN (%) | CNN + Crop/Flip (%) |
+|---:|---:|---:|---:|
+| 0.00 | 53.56 | 77.24 | 76.59 |
+| 0.05 | 53.39 | 61.69 | 53.08 |
+| 0.10 | 53.09 | 38.07 | 35.37 |
+| 0.20 | 51.35 | 17.37 | 23.61 |
+| 0.30 | 48.45 | 11.96 | 19.15 |
+| 0→0.30 하락폭 (%p) | 5.11 | 65.28 | 57.44 |
+
+### 결론 및 해석
+
+1. **정상 이미지 정확도와 강건성은 구분해야 한다.** CNN은 정상 이미지에서 MLP보다 23.68%p 높은 정확도를 보였으나, σ≥0.10에서는 MLP가 더 높은 정확도를 유지했다. σ=0.30에서 CNN은 무작위 균등 추측의 기준(10%)에 가까워졌다. 이 결과는 해당 모델·설정에서 관찰된 것으로 모든 CNN/MLP의 일반적 우열을 의미하지 않는다.
+2. **공간적 데이터 증강의 효과는 노이즈 강도에 따라 달랐다.** CNN_aug의 CNN 대비 정확도 차이는 σ=0, 0.05, 0.10, 0.20, 0.30에서 각각 −0.65, −8.61, −2.70, +6.24, +7.19%p였다. 강한 노이즈에서 일부 개선되었으나 약한 노이즈에서는 악화되었다. Crop/Flip은 가우시안 노이즈를 직접 학습시키는 방법이 아니므로 전 강도에서의 개선을 보장하지 않는다.
+3. **학습·검증 곡선:** 마지막 epoch의 train/validation accuracy는 MLP 59.33/54.08%, CNN 85.67/78.94%, CNN_aug 73.54/77.64%였다. CNN에서 학습-검증 격차가 나타났으나 검증 loss는 전반적으로 감소해 심각한 과적합으로 단정하기 어렵다. 증강 CNN의 train 정확도가 낮은 것은 학습 시 증강과 Dropout을 사용하고 검증 시 사용하지 않는 조건 차이와 관련될 수 있다.
+4. **클래스별 오분류:** 정상 테스트셋에서 개→고양이 오분류는 MLP 236, CNN 150, CNN_aug 259건이었다. 고양이→개는 197, 170, 81건이었다. CNN_aug는 고양이 recall을 60.8→70.7%로 높였지만 개 recall은 70.4→58.5%로 낮췄다. 증강 효과가 클래스별로 균일하지 않음을 확인했다.
+
+### 가능한 원인과 한계
+
+- CNN의 지역 특징 및 MaxPooling이 노이즈에 영향을 받을 수 있으며, BatchNorm의 학습 통계와 훼손된 입력의 활성값 분포 차이도 가능한 가설이다. 다만 이번 실험으로 원인을 분리하거나 입증하지 않았다.
+- 단일 seed, 단일 아키텍처와 학습 설정, 인위적 Gaussian noise에 한정된다. 모델별 파라미터 수와 BatchNorm 등 구조 차이 때문에 합성곱 단독 효과로 해석할 수 없다.
+- 혼동행렬은 clean 조건만 저장했다. 노이즈 조건별 클래스 편향은 아직 확인하지 않았다.
+- 후속 연구: 각각의 seed에서 동일 분할·노이즈로 반복하고 평균/표준편차 보고; Gaussian noise augmentation을 추가해 공간 증강과 비교; BatchNorm 제거 또는 별도 훼손 검증 데이터로 통계 보정 비교. 새 설정은 검증셋에서 결정하고 테스트셋은 최종 평가에만 사용한다. 후속 실험 결과는 아직 미측정이다.
+
+## 결과 자료
+![노이즈 강건성](artifacts/baseline_seed42/noise_robustness.webp)
+
+![학습 곡선](artifacts/baseline_seed42/learning_curves.webp)
+
+### 정상 이미지 혼동행렬
+| MLP | CNN | CNN + Augmentation |
+|---|---|---|
+| ![MLP](artifacts/baseline_seed42/confusion_mlp.webp) | ![CNN](artifacts/baseline_seed42/confusion_cnn.webp) | ![CNN_aug](artifacts/baseline_seed42/confusion_cnn_aug.webp) |
+
+- [정확도 및 loss 원본](artifacts/baseline_seed42/test_metrics.csv)
+- [epoch별 학습 기록](artifacts/baseline_seed42/history.csv)
+- [실험 설정](artifacts/baseline_seed42/config.json)
+- [혼동행렬 CSV: MLP](artifacts/baseline_seed42/confusion_mlp.csv), [CNN](artifacts/baseline_seed42/confusion_cnn.csv), [CNN_aug](artifacts/baseline_seed42/confusion_cnn_aug.csv)
+
+**기여도:** AI 보조로 초기 코드와 실험 설계를 작성하고 학생이 Colab에서 직접 실행하여 결과 파일을 생성했다. 결과 정리 및 해석에도 AI 보조를 활용했다.
 
 ## 파일 구조
+
+- `artifacts/baseline_seed42/` — 실제 실행 CSV, 설정 및 그래프 (가중치 제외)
 
 - `models.py` — MLP/CNN 모델
 - `experiment.py` — 데이터셋, 학습, 평가, 그래프 생성

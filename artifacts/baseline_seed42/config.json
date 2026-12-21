@@ -1,0 +1,15 @@
+{
+  "epochs": 10,
+  "batch_size": 128,
+  "lr": 0.001,
+  "seed": 42,
+  "workers": 2,
+  "data_dir": "data",
+  "out": "results",
+  "quick": false,
+  "device": "cuda",
+  "torch": "2.14.1+cu130",
+  "train_samples": 45000,
+  "val_samples": 5000,
+  "test_samples": 10000
+}
