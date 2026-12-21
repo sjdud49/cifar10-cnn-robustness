@@ -34,6 +34,7 @@ Colab에서 GPU 런타임을 선택하고 위 배지를 눌러 노트북을 연�
 git clone https://github.com/sjdud49/cifar10-cnn-robustness.git
 cd cifar10-cnn-robustness
 pip install -r requirements.txt
+python verify_results.py  # 저장된 결과 CSV 정합성 검증 (PyTorch 불필요)
 python -m unittest test_smoke
 python experiment.py --quick --epochs 1 --out results_quick
 python experiment.py --epochs 10 --out results
@@ -102,7 +103,12 @@ Colab GPU에서 10 epochs, Adam(learning rate 0.001), batch size 128로 학습�
 - `experiment.py` — 데이터셋, 학습, 평가, 그래프 생성
 - `experiment.ipynb` — Colab 실행 가이드
 - `test_smoke.py` — 합성 데이터 기반 최소 실행 테스트
+- `verify_results.py` — 실제 CSV의 표본 수, 혼동행렬 대각합, 정확도 및 epoch 정합성 검사 (표준 라이브러리만 사용)
 - `requirements.txt` — 의존성
 - `STUDY.md` — 실험 및 면접 학습 질문
 
 Dataset: [CIFAR-10](https://www.cs.toronto.edu/~kriz/cifar.html). Dataset 원본은 저장소에 포함하지 않는다.
+
+### 제출 전 점검
+
+`python verify_results.py`를 실행해 세 모델 모두 clean 혼동행렬 계산값과 정확도가 일치하고, 15개 노이즈 조건 및 10 epoch 기록이 존재함을 확인했다. 이는 보관 결과 검증이며 별도의 GPU 재학습은 아니다.
